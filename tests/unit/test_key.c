@@ -67,6 +67,8 @@ static const t_case g_cases[] = {
     {"\x1b[?1;2c", {KEY_UNKNOWN, 0, 0}},
     {"\x1b[1;2;3;4A", {KEY_UNKNOWN, 0, 0}},
     {"\x1b[99999999999999999999~", {KEY_UNKNOWN, 0, 0}},
+    /* 2^32 + 3: must not wrap around to 3, which is Delete */
+    {"\x1b[4294967299~", {KEY_UNKNOWN, 0, 0}},
     {"\x1b[12;40R", {KEY_UNKNOWN, 0, 0}},
     {"\xc2\x85", {KEY_UNKNOWN, 0, 0}},
 };
