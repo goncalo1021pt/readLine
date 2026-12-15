@@ -315,6 +315,8 @@ static const char *trim(char *line) {
 	return line;
 }
 
+static size_t g_line_rows; /* of the last draw */
+
 /* The rows of the line are right, with nothing left below them, and what was above the line is
  * still there: `markers` lines that say m0, m1... */
 static bool matches(const t_session *s, t_model *m, int markers) {
@@ -399,6 +401,7 @@ static bool draw_and_compare(t_session *s, const t_prompt *prompt, const char *t
 	m.columns = s->size.columns;
 	model_text(&m, prompt->seen, SIZE_MAX);
 	model_text(&m, text, cursor);
+	g_line_rows = m.row + 1;
 	draw(s, prompt->sent, text, cursor);
 	if (CHECK(matches(s, &m, markers)))
 		return true;
@@ -433,13 +436,13 @@ static void random_session(bool resizing) {
 	CHECK(ftrl_render_start(&s.render, s.size));
 	for (int i = 0; ok && i < 40; i++) {
 		if (resizing && i > 0 && random_below(3) == 0) {
-			const bool was_cut = s.render.cut;
+			const bool was_cut = g_line_rows > s.size.rows;
 
 			s.size = (t_size){1 + random_below(9), smallest + random_below(20)};
 			screen_resize(&s.screen, s.size.rows, s.size.columns);
 			ok = draw_and_compare(&s, prompt, text, cursor, 0);
-			/* it had to clear the window, so the line starts at the top of it */
-			if (was_cut || s.render.cut) {
+			/* when it doesn't fit, it starts at the top of the window */
+			if (was_cut || g_line_rows > s.size.rows) {
 				markers = 0;
 				ok = ok && CHECK_INT(s.screen.row, s.render.cursor_row);
 			}

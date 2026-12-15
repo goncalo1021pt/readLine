@@ -19,10 +19,9 @@ typedef struct s_view {
 typedef struct s_render {
 	int out;
 	t_str buf;
-	t_size size;       /* of the window, in the last draw. 0 if there was none */
+	size_t columns;    /* of the window, in the last draw. 0 if there was none */
 	size_t cursor_row; /* counting from the first row drawn */
 	size_t top;        /* first row shown, when they don't all fit in the window */
-	bool cut;          /* they didn't all fit */
 } t_render;
 
 t_render ftrl_render_new(int out);

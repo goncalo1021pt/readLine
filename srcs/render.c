@@ -221,22 +221,15 @@ static bool flush(t_render *render) {
 	return ft_write_all(render->out, render->buf.data, render->buf.len) >= 0;
 }
 
-/* goes back to the first row of the last draw */
-static void send_go_to_start(t_walk *walk, const t_render *render, const t_view *view,
-                             bool fits_window, t_size size) {
-	const bool resized = render->size.columns != 0 &&
-	                     (render->size.columns != size.columns || render->size.rows != size.rows);
+/* Goes back to the first row of the last draw. If that's above the window, the terminal stops at
+ * the top, which is right too: then the line takes the whole window. */
+static void send_go_to_start(t_walk *walk, const t_render *render, const t_view *view) {
 	size_t up = render->cursor_row;
 
-	if (resized && (render->cut || !fits_window)) {
-		/* there's no way to know where the first row went */
-		send_text(walk, ERASE_WINDOW);
-		return;
-	}
 	/* With another width, terminals wrap long lines again, and the cursor moves with the text. This
 	 * is where it is now, because nothing else changed since the last draw */
-	if (resized && render->size.columns != size.columns)
-		up = measure(view, size.columns, true).cursor_row;
+	if (render->columns != 0 && render->columns != walk->columns)
+		up = measure(view, walk->columns, true).cursor_row;
 	send_move(walk, up, 'A');
 	send_text(walk, "\r");
 }
@@ -251,10 +244,9 @@ void ftrl_render_free(t_render *render) {
 
 bool ftrl_render_start(t_render *render, t_size size) {
 	ft_str_clear(&render->buf);
-	render->size = (t_size){0};
+	render->columns = 0;
 	render->cursor_row = 0;
 	render->top = 0;
-	render->cut = false;
 	/* As zsh does: a mark and enough spaces to fill a row. At the start of a row they fill it, and
 	 * get erased. Otherwise the spaces go on to the next row, and the mark stays, saying that the
 	 * output had no newline. */
@@ -274,7 +266,7 @@ bool ftrl_render_draw(t_render *render, const t_view *view, t_size size) {
 	ft_str_clear(&render->buf);
 	/* the cursor is hidden meanwhile, so that it isn't seen jumping around */
 	send_text(&walk, "\x1b[?25l");
-	send_go_to_start(&walk, render, view, total <= size.rows, size);
+	send_go_to_start(&walk, render, view);
 	walk_view(&walk, view);
 	/* if the rest is cut there's nothing below, and it may be waiting at the last column */
 	if (is_visible(&walk, walk.row))
@@ -286,10 +278,9 @@ bool ftrl_render_draw(t_render *render, const t_view *view, t_size size) {
 	send_text(&walk, "\x1b[?25h");
 	if (walk.failed || !flush(render))
 		return false;
-	render->size = size;
+	render->columns = size.columns;
 	render->cursor_row = now.cursor_row - top;
 	render->top = top;
-	render->cut = total > size.rows;
 	return true;
 }
 
@@ -308,9 +299,8 @@ bool ftrl_render_finish(t_render *render, const t_view *view, t_size size) {
 }
 
 bool ftrl_render_clear(t_render *render) {
-	render->size = (t_size){0};
+	render->columns = 0;
 	render->cursor_row = 0;
 	render->top = 0;
-	render->cut = false;
 	return ft_write_all(render->out, ERASE_WINDOW, ft_strlen(ERASE_WINDOW)) >= 0;
 }
