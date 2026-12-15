@@ -9,7 +9,7 @@ I started it in 2024 for 42's minishell and never finished it. This is a rewrite
 ## Progress
 
 - [x] Project setup and raw mode
-- [ ] Reading keys
+- [x] Reading keys
 - [ ] Drawing the line
 - [ ] `ft_readline()`
 - [ ] History
