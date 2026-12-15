@@ -1,0 +1,96 @@
+name: PR rules
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled, assigned, unassigned]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# No concurrency/cancel-in-progress here: a cancelled run still leaves a
+# cancelled "pr-rules" check on the commit, and GitHub counts it against the
+# required check (the PR shows "Expected" and can't merge). Every run reads
+# the PR's current state instead (below), so they all pass once it's ready.
+
+jobs:
+  pr-rules:
+    name: pr-rules
+    runs-on: ubuntu-latest
+    env:
+      # At least one of these labels is required on every PR.
+      TYPE_LABELS: "bug enhancement documentation ci"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      # The event payload is a snapshot from when the event fired: on
+      # "opened" it has no assignee or labels yet if they're added right
+      # after. Read the PR as it is now, waiting up to a minute for them.
+      - name: Read the PR's current state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          for i in 1 2 3 4 5 6 7; do
+            gh api "repos/$REPO/pulls/$PR" > "$RUNNER_TEMP/pr.json"
+            if [ "$(jq '.assignees | length' "$RUNNER_TEMP/pr.json")" -gt 0 ] &&
+               [ "$(jq '.labels | length' "$RUNNER_TEMP/pr.json")" -gt 0 ]; then
+              break
+            fi
+            [ "$i" -lt 7 ] && { echo "No assignee or labels yet, waiting ($i/6)..."; sleep 10; }
+          done
+
+      - name: Check assignee
+        run: |
+          count=$(jq '.assignees | length' "$RUNNER_TEMP/pr.json")
+          if [ "$count" -eq 0 ]; then
+            echo "::error::This PR has no assignee. Assign it to someone (usually yourself)."
+            exit 1
+          fi
+          echo "Assignees: $(jq -r '[.assignees[].login] | join(", ")' "$RUNNER_TEMP/pr.json")"
+
+      - name: Check PR title (Conventional Commits)
+        run: |
+          # The title becomes the squash commit message on main.
+          title=$(jq -r '.title' "$RUNNER_TEMP/pr.json")
+          pattern='^(feat|fix|docs|ci|build|refactor|perf|test|style|chore|revert)(\([a-z0-9._/-]+\))?!?: [^ ].*'
+          if ! printf '%s' "$title" | grep -qE "$pattern"; then
+            echo "::error::PR title '$title' doesn't follow Conventional Commits: <type>(<optional scope>): <description>"
+            echo "Allowed types: feat fix docs ci build refactor perf test style chore revert"
+            echo "Examples: 'feat: add login page', 'fix(api): handle empty body', 'ci: cache dependencies'"
+            exit 1
+          fi
+          echo "Title OK: $title"
+
+      - name: Check type label
+        run: |
+          labels=$(jq -r '.labels[].name' "$RUNNER_TEMP/pr.json")
+          for t in $TYPE_LABELS; do
+            if printf '%s\n' "$labels" | grep -qxF "$t"; then
+              echo "Type label found: $t"
+              exit 0
+            fi
+          done
+          echo "::error::This PR needs at least one type label: $TYPE_LABELS"
+          exit 1
+
+      # The branch must contain the latest base so it was tested against the
+      # code it will land on. How it got there doesn't matter: merge commits
+      # inside a PR branch are fine, because main only takes squash merges
+      # (each PR lands as one commit, so main stays linear either way).
+      # GitHub's "Update branch" button therefore satisfies this check.
+      - name: Check branch is up to date with main
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          git fetch origin "$BASE_REF"
+          if ! git merge-base --is-ancestor "origin/$BASE_REF" HEAD; then
+            echo "::error::Branch is behind $BASE_REF. Use the PR's \"Update branch\" button, or run: git fetch origin && git merge origin/$BASE_REF (or rebase) && git push"
+            exit 1
+          fi
+          echo "Branch is up to date with $BASE_REF."
