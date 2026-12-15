@@ -2,6 +2,7 @@
 #include <errno.h>
 #include <sys/ioctl.h>
 
+#define DEFAULT_ROWS    24
 #define DEFAULT_COLUMNS 80
 
 /* TCSADRAIN, and not TCSAFLUSH, keeps what was typed before we got here */
@@ -37,11 +38,15 @@ void ftrl_terminal_stop(t_terminal *terminal) {
 	terminal->raw = false;
 }
 
-size_t ftrl_terminal_columns(const t_terminal *terminal) {
-	struct winsize size;
+t_size ftrl_terminal_size(const t_terminal *terminal) {
+	struct winsize window = {0};
+	t_size size = {DEFAULT_ROWS, DEFAULT_COLUMNS};
 
+	ioctl(terminal->out, TIOCGWINSZ, &window);
 	/* some terminals, like serial consoles, answer 0 */
-	if (ioctl(terminal->out, TIOCGWINSZ, &size) < 0 || size.ws_col == 0)
-		return DEFAULT_COLUMNS;
-	return size.ws_col;
+	if (window.ws_row > 0)
+		size.rows = window.ws_row;
+	if (window.ws_col > 0)
+		size.columns = window.ws_col;
+	return size;
 }
