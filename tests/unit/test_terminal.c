@@ -75,20 +75,28 @@ static void test_not_a_terminal(void) {
 	t_terminal terminal;
 
 	CHECK(!ftrl_terminal_start(&terminal, null, null));
-	CHECK_INT(ftrl_terminal_columns(&terminal), 80);
+	CHECK_INT(ftrl_terminal_size(&terminal).rows, 24);
+	CHECK_INT(ftrl_terminal_size(&terminal).columns, 80);
 	ftrl_terminal_stop(&terminal);
 	close(null);
 }
 
-static void test_columns(void) {
-	t_pty pty = pty_open(24, 43);
+static void check_size(const t_terminal *terminal, size_t rows, size_t columns) {
+	const t_size size = ftrl_terminal_size(terminal);
+
+	CHECK_INT(size.rows, rows);
+	CHECK_INT(size.columns, columns);
+}
+
+static void test_size(void) {
+	t_pty pty = pty_open(30, 43);
 	const t_terminal terminal = {.in = pty.terminal, .out = pty.terminal};
 
-	CHECK_INT(ftrl_terminal_columns(&terminal), 43);
-	pty_resize(&pty, 24, 120);
-	CHECK_INT(ftrl_terminal_columns(&terminal), 120);
+	check_size(&terminal, 30, 43);
+	pty_resize(&pty, 10, 120);
+	check_size(&terminal, 10, 120);
 	pty_resize(&pty, 0, 0);
-	CHECK_INT(ftrl_terminal_columns(&terminal), 80);
+	check_size(&terminal, 24, 80);
 	pty_close(&pty);
 }
 
@@ -96,6 +104,6 @@ int main(void) {
 	RUN(test_keys_arrive_at_once_and_unseen);
 	RUN(test_stop_restores_everything);
 	RUN(test_not_a_terminal);
-	RUN(test_columns);
+	RUN(test_size);
 	return test_report("terminal");
 }

@@ -10,7 +10,7 @@ I started it in 2024 for 42's minishell and never finished it. This is a rewrite
 
 - [x] Project setup and raw mode
 - [x] Reading keys
-- [ ] Drawing the line
+- [x] Drawing the line
 - [ ] `ft_readline()`
 - [ ] History
 - [ ] Shortcuts
