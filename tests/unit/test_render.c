@@ -438,9 +438,11 @@ static void random_session(bool resizing) {
 			s.size = (t_size){1 + random_below(9), smallest + random_below(20)};
 			screen_resize(&s.screen, s.size.rows, s.size.columns);
 			ok = draw_and_compare(&s, prompt, text, cursor, 0);
-			/* it had to clear the window */
-			if (was_cut || s.render.cut)
+			/* it had to clear the window, so the line starts at the top of it */
+			if (was_cut || s.render.cut) {
 				markers = 0;
+				ok = ok && CHECK_INT(s.screen.row, s.render.cursor_row);
+			}
 		}
 		random_edit(text, sizeof(text));
 		cursor = random_cursor(text);
